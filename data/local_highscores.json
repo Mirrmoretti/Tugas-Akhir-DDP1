@@ -1,5 +1,17 @@
 [
     {
+        "name": "RRQ ELANG",
+        "score": 1260,
+        "savings": 5000000,
+        "awareness": 100,
+        "correct": 7,
+        "cautious": 1,
+        "traps": 0,
+        "difficulty": "ahli",
+        "status": "completed",
+        "date": "2026-12-02 13:36"
+    },
+    {
         "name": "Mahasiswa DDP1",
         "score": 714,
         "savings": 5000000,

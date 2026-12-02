@@ -2,6 +2,9 @@
 Model data untuk Skenario dan Pilihan Aksi dalam game.
 """
 
+import re
+
+
 class Choice:
     """Mewakili opsi tindakan yang dapat dipilih oleh pemain."""
     def __init__(self, text: str, outcome_type: str, feedback_title: str, 
@@ -15,6 +18,11 @@ class Choice:
         self.awareness_change = awareness_change
         self.red_flags = red_flags
         self.safety_tip = safety_tip
+
+    @property
+    def clean_text(self) -> str:
+        """Mengembalikan teks pilihan tanpa awalan penomoran statis ('1. ', '2. ', dll)."""
+        return re.sub(r"^\d+\.\s*", "", self.text).strip()
 
     @classmethod
     def from_dict(cls, data: dict):

@@ -9,6 +9,8 @@ import random
 from datetime import datetime
 from config import (
     INITIAL_SAVINGS, INITIAL_AWARENESS, MAX_AWARENESS, MIN_AWARENESS,
+    MAX_PLAYER_NAME_LENGTH, DIFFICULTY_PEMULA, DIFFICULTY_NORMAL, DIFFICULTY_AHLI,
+    DEFAULT_DIFFICULTY, EXPERT_BONUS_SCORE,
     DATA_SCENARIOS_PATH, DATA_HIGHSCORES_PATH
 )
 from models.scenario import Scenario, Choice
@@ -16,12 +18,18 @@ from utils.sound_helper import play_notification, play_success, play_trap
 
 # Jumlah skenario yang dimainkan per sesi (dipilih acak dari seluruh pool)
 SCENARIOS_PER_GAME = 8
+VALID_DIFFICULTIES = {DIFFICULTY_PEMULA, DIFFICULTY_NORMAL, DIFFICULTY_AHLI}
+TIMEOUT_PENALTY_MONEY = -500_000
+TIMEOUT_PENALTY_AWARENESS = -15
+
 
 class GameState:
     """Mengelola status pemain, alur permainan, dan persistensi data (File I/O)."""
     
-    def __init__(self, player_name: str = "Pemain"):
-        self.player_name = player_name
+    def __init__(self, player_name: str = "Pemain", difficulty: str = DEFAULT_DIFFICULTY):
+        clean_name = (player_name or "").strip() or "Pemain"
+        self.player_name = clean_name[:MAX_PLAYER_NAME_LENGTH]
+        self.difficulty = difficulty if difficulty in VALID_DIFFICULTIES else DEFAULT_DIFFICULTY
         self.savings = INITIAL_SAVINGS
         self.awareness = INITIAL_AWARENESS
         self.score = 0
@@ -69,25 +77,33 @@ class GameState:
     def total_scenarios(self) -> int:
         return len(self.scenarios)
 
+    def _check_game_over(self):
+        """Memeriksa kondisi game over akibat saldo atau kewaspadaan habis."""
+        if self.savings <= 0:
+            self.is_game_over = True
+            self.end_reason = "bankrupt"
+        elif self.awareness <= 0:
+            self.is_game_over = True
+            self.end_reason = "zero_awareness"
+
     def apply_choice(self, choice: Choice) -> dict:
         """
         Mengeksekusi pilihan pemain, menghitung dampak saldo, awareness, dan skor.
         Mengembalikan ringkasan hasil tindakan.
         """
         # Update Saldo
-        old_savings = self.savings
-        self.savings += choice.money_change
-        if self.savings < 0:
-            self.savings = 0
-            
+        self.savings = max(0, self.savings + choice.money_change)
+
         # Update Awareness
         self.awareness = max(MIN_AWARENESS, min(MAX_AWARENESS, self.awareness + choice.awareness_change))
-        
+
         # Hitung Penambahan Skor & Putar Efek Suara
         score_gain = 0
         if choice.outcome_type == "success":
             self.correct_choices += 1
             score_gain = 100 + (self.awareness // 2)
+            if self.difficulty == DIFFICULTY_AHLI:
+                score_gain += EXPERT_BONUS_SCORE
             play_success()
         elif choice.outcome_type == "cautious":
             self.cautious_choices += 1
@@ -97,14 +113,17 @@ class GameState:
             self.traps_triggered += 1
             score_gain = 0
             play_trap()
-            
+
         self.score += score_gain
 
         # Catat Riwayat
+        scenario = self.current_scenario
         log_entry = {
-            "scenario_id": self.current_scenario.id if self.current_scenario else "",
-            "category": self.current_scenario.category if self.current_scenario else "",
+            "scenario_id": scenario.id if scenario else "",
+            "category": scenario.category if scenario else "",
+            "sender_name": scenario.sender_name if scenario else "",
             "choice_text": choice.text,
+            "choice_clean_text": choice.clean_text,
             "outcome_type": choice.outcome_type,
             "money_delta": choice.money_change,
             "awareness_delta": choice.awareness_change,
@@ -112,17 +131,63 @@ class GameState:
         }
         self.history.append(log_entry)
 
-        # Cek Kondisi Game Over
-        if self.savings <= 0:
-            self.is_game_over = True
-            self.end_reason = "bankrupt"
-        elif self.awareness <= 0:
-            self.is_game_over = True
-            self.end_reason = "zero_awareness"
-            
+        self._check_game_over()
+
         return {
             "choice": choice,
             "score_gain": score_gain,
+            "is_game_over": self.is_game_over,
+            "end_reason": self.end_reason
+        }
+
+    def apply_timeout(self) -> dict:
+        """
+        Menerapkan penalti saat timer mode Ahli habis sebelum pemain memilih.
+        Mengembalikan ringkasan hasil yang kompatibel dengan feedback modal.
+        """
+        self.savings = max(0, self.savings + TIMEOUT_PENALTY_MONEY)
+        self.awareness = max(MIN_AWARENESS, min(MAX_AWARENESS, self.awareness + TIMEOUT_PENALTY_AWARENESS))
+        self.traps_triggered += 1
+        play_trap()
+
+        scenario = self.current_scenario
+        log_entry = {
+            "scenario_id": scenario.id if scenario else "",
+            "category": scenario.category if scenario else "",
+            "sender_name": scenario.sender_name if scenario else "",
+            "choice_text": "Tidak sempat merespons (Waktu Habis)",
+            "choice_clean_text": "Waktu Habis",
+            "outcome_type": "timeout",
+            "money_delta": TIMEOUT_PENALTY_MONEY,
+            "awareness_delta": TIMEOUT_PENALTY_AWARENESS,
+            "score_gain": 0
+        }
+        self.history.append(log_entry)
+
+        self._check_game_over()
+
+        timeout_choice = Choice(
+            text="Waktu Habis",
+            outcome_type="trap",
+            feedback_title="⏰ Waktu Habis! Kamu Terlalu Lama Ragu",
+            feedback_message=(
+                "Penipu sering memanfaatkan batas waktu atau kepanikan agar korban lengah. "
+                "Karena kamu tidak mengambil tindakan sebelum batas waktu berakhir, sistem mencatat kerugian akibat keterlambatan respons."
+            ),
+            money_change=TIMEOUT_PENALTY_MONEY,
+            awareness_change=TIMEOUT_PENALTY_AWARENESS,
+            red_flags=[
+                "Tekanan waktu dan rasa panik sering dipakai pelaku social engineering",
+                "Menunda pemblokiran atau verifikasi pada pesan berbahaya memperbesar risiko"
+            ],
+            safety_tip=(
+                "Latih keputusan tegas: jika ragu pada nomor asing, jangan klik apapun—tutup pesan dan verifikasi lewat kanal resmi."
+            )
+        )
+
+        return {
+            "choice": timeout_choice,
+            "score_gain": 0,
             "is_game_over": self.is_game_over,
             "end_reason": self.end_reason
         }
@@ -163,7 +228,9 @@ class GameState:
             "savings": self.savings,
             "awareness": self.awareness,
             "correct": self.correct_choices,
+            "cautious": self.cautious_choices,
             "traps": self.traps_triggered,
+            "difficulty": self.difficulty,
             "status": self.end_reason,
             "date": datetime.now().strftime("%Y-%m-%d %H:%M")
         }

@@ -25,8 +25,11 @@ COLOR_WARNING = "#F59E0B"        # Kuning/Amber (Hati-hati)
 COLOR_DANGER = "#EF4444"         # Merah (Kena tipu / bahaya)
 
 COLOR_BUBBLE_INCOMING = "#1E293B"# Bubble pesan lawan bicara
+COLOR_BUBBLE_PLAYER = "#0284C7"  # Bubble balasan pemain
 COLOR_BUBBLE_BORDER = "#334155"
 COLOR_ATTACHMENT_BG = "#0F172A"
+COLOR_ATTACHMENT_IMAGE = "#A855F7"
+COLOR_ATTACHMENT_AUDIO = "#14B8A6"
 
 # Font Settings (Gunakan font standar Windows/Cross-platform)
 FONT_FAMILY = "Segoe UI"
@@ -42,6 +45,15 @@ INITIAL_SAVINGS = 5_000_000      # Rp 5.000.000 saldo awal
 INITIAL_AWARENESS = 70           # 70% tingkat kewaspadaan awal (0 - 100)
 MAX_AWARENESS = 100
 MIN_AWARENESS = 0
+MAX_PLAYER_NAME_LENGTH = 18
+
+# Mode Kesulitan
+DIFFICULTY_PEMULA = "pemula"
+DIFFICULTY_NORMAL = "normal"
+DIFFICULTY_AHLI = "ahli"
+DEFAULT_DIFFICULTY = DIFFICULTY_NORMAL
+EXPERT_TIMER_SECONDS = 45
+EXPERT_BONUS_SCORE = 25
 
 # Path Data Lokal (100% Offline di Komputer / Mesin Pengguna)
 import os

@@ -5,12 +5,13 @@ Mengimplementasikan arsitektur OOP murni.
 """
 
 import tkinter as tk
-from config import PHONE_WIDTH, PHONE_HEIGHT, COLOR_BG_PHONE
+from config import PHONE_WIDTH, PHONE_HEIGHT, COLOR_BG_PHONE, DEFAULT_DIFFICULTY
 from models.game_state import GameState
 from ui.screens.start_screen import StartScreen
 from ui.screens.game_screen import GameScreen
 from ui.screens.end_screen import EndScreen
 from ui.screens.leaderboard_screen import LeaderboardScreen
+from ui.screens.encyclopedia_screen import EncyclopediaScreen
 
 class CyberShieldApp(tk.Tk):
     """Kelas controller utama aplikasi Tkinter."""
@@ -36,6 +37,7 @@ class CyberShieldApp(tk.Tk):
         self.game_screen = GameScreen(self.main_container, self)
         self.end_screen = EndScreen(self.main_container, self)
         self.leaderboard_screen = LeaderboardScreen(self.main_container, self)
+        self.encyclopedia_screen = EncyclopediaScreen(self.main_container, self)
 
         # State aktif
         self.current_game_state = None
@@ -54,19 +56,21 @@ class CyberShieldApp(tk.Tk):
 
     def hide_all_screens(self):
         """Menyembunyikan seluruh layar sebelum menampilkan layar yang dipilih."""
+        self.game_screen.cancel_pending_tasks()
         self.start_screen.pack_forget()
         self.game_screen.pack_forget()
         self.end_screen.pack_forget()
         self.leaderboard_screen.pack_forget()
+        self.encyclopedia_screen.pack_forget()
 
     def show_start_screen(self):
         """Menampilkan menu awal."""
         self.hide_all_screens()
         self.start_screen.pack(fill="both", expand=True)
 
-    def start_new_game(self, player_name: str):
+    def start_new_game(self, player_name: str, difficulty: str = DEFAULT_DIFFICULTY):
         """Membuat instance GameState baru dan memulai permainan."""
-        self.current_game_state = GameState(player_name=player_name)
+        self.current_game_state = GameState(player_name=player_name, difficulty=difficulty)
         self.hide_all_screens()
         self.game_screen.set_game_state(self.current_game_state)
         self.game_screen.pack(fill="both", expand=True)
@@ -82,3 +86,9 @@ class CyberShieldApp(tk.Tk):
         self.hide_all_screens()
         self.leaderboard_screen.refresh_scores()
         self.leaderboard_screen.pack(fill="both", expand=True)
+
+    def show_encyclopedia_screen(self):
+        """Menampilkan layar ensiklopedia edukasi anti-scam."""
+        self.hide_all_screens()
+        self.encyclopedia_screen.render_entries()
+        self.encyclopedia_screen.pack(fill="both", expand=True)
