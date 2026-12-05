@@ -145,12 +145,15 @@ class EncyclopediaScreen(tk.Frame):
         super().__init__(parent, bg=COLOR_SCREEN_BG)
         self.controller = controller
         self.active_filter = "Semua"
+        self.search_var = tk.StringVar()
         self.filter_buttons = {}
         self.cards_canvas = None
         self.scrollable_cards = None
         self.canvas_window = None
+        self.lbl_result_count = None
 
         self.create_widgets()
+        self.search_var.trace_add("write", lambda *_args: self.render_entries())
         self.render_entries()
 
     def create_widgets(self):
@@ -174,11 +177,57 @@ class EncyclopediaScreen(tk.Frame):
             fg=COLOR_TEXT_SECONDARY,
             bg=COLOR_SCREEN_BG
         )
-        lbl_subtitle.pack(pady=(0, 10))
+        lbl_subtitle.pack(pady=(0, 8))
+
+        # [BARU] Kotak Pencarian Kata Kunci Real-Time
+        search_box = tk.Frame(
+            container,
+            bg=COLOR_CARD,
+            highlightbackground="#475569",
+            highlightthickness=1,
+            padx=8,
+            pady=4
+        )
+        search_box.pack(fill="x", pady=(0, 8))
+
+        tk.Label(
+            search_box,
+            text="🔍",
+            font=FONT_SMALL,
+            fg=COLOR_TEXT_MUTED,
+            bg=COLOR_CARD
+        ).pack(side="left", padx=(0, 6))
+
+        self.search_entry = tk.Entry(
+            search_box,
+            textvariable=self.search_var,
+            font=FONT_SMALL,
+            bg=COLOR_CARD,
+            fg=COLOR_TEXT_PRIMARY,
+            insertbackground=COLOR_TEXT_PRIMARY,
+            bd=0,
+            relief="flat"
+        )
+        self.search_entry.pack(side="left", fill="x", expand=True)
+
+        self.btn_clear_search = tk.Button(
+            search_box,
+            text="✕",
+            font=FONT_TINY,
+            fg=COLOR_TEXT_MUTED,
+            bg=COLOR_CARD,
+            activebackground=COLOR_CARD_LIGHT,
+            activeforeground=COLOR_TEXT_PRIMARY,
+            bd=0,
+            relief="flat",
+            cursor="hand2",
+            command=self.clear_search
+        )
+        self.btn_clear_search.pack(side="right")
 
         # Bar Filter Kategori
         filter_frame = tk.Frame(container, bg=COLOR_SCREEN_BG)
-        filter_frame.pack(fill="x", pady=(0, 10))
+        filter_frame.pack(fill="x", pady=(0, 4))
 
         for tab in FILTER_TABS:
             btn = tk.Button(
@@ -194,6 +243,17 @@ class EncyclopediaScreen(tk.Frame):
             )
             btn.pack(side="left", expand=True, fill="x", padx=2)
             self.filter_buttons[tab] = btn
+
+        # Indikator Jumlah Materi yang Ditampilkan
+        self.lbl_result_count = tk.Label(
+            container,
+            text="",
+            font=FONT_TINY,
+            fg=COLOR_TEXT_MUTED,
+            bg=COLOR_SCREEN_BG,
+            anchor="w"
+        )
+        self.lbl_result_count.pack(fill="x", pady=(0, 6))
 
         # Scrollable Area untuk Kartu Edukasi
         scroll_wrapper = tk.Frame(container, bg=COLOR_SCREEN_BG)
@@ -260,13 +320,30 @@ class EncyclopediaScreen(tk.Frame):
             self.cards_canvas.unbind_all("<Button-4>")
             self.cards_canvas.unbind_all("<Button-5>")
 
+    def clear_search(self):
+        """Menghapus kata kunci pencarian."""
+        self.search_var.set("")
+        self.search_entry.focus_set()
+
     def set_filter(self, filter_name: str):
         """Mengubah filter kategori ensiklopedia."""
         self.active_filter = filter_name
         self.render_entries()
 
+    def _matches_query(self, entry: dict, query: str) -> bool:
+        """Memeriksa kecocokan entri dengan kata kunci pencarian."""
+        if not query:
+            return True
+        searchable = " ".join([
+            entry["title"],
+            entry["summary"],
+            entry["tip"],
+            " ".join(entry["red_flags"])
+        ]).lower()
+        return query in searchable
+
     def render_entries(self):
-        """Merender daftar kartu edukasi sesuai filter aktif."""
+        """Merender daftar kartu edukasi sesuai filter aktif dan kata kunci pencarian."""
         for tab, btn in self.filter_buttons.items():
             if tab == self.active_filter:
                 btn.config(bg=COLOR_PRIMARY, fg="#0F172A", font=(FONT_TINY[0], FONT_TINY[1], "bold"))
@@ -276,10 +353,39 @@ class EncyclopediaScreen(tk.Frame):
         for widget in self.scrollable_cards.winfo_children():
             widget.destroy()
 
+        query = self.search_var.get().strip().lower()
         entries = [
             e for e in ENCYCLOPEDIA_ENTRIES
-            if self.active_filter == "Semua" or e["group"] == self.active_filter
+            if (self.active_filter == "Semua" or e["group"] == self.active_filter)
+            and self._matches_query(e, query)
         ]
+
+        if self.lbl_result_count:
+            status_text = f"Menampilkan {len(entries)} dari {len(ENCYCLOPEDIA_ENTRIES)} materi"
+            if query:
+                status_text += f" untuk kata kunci \"{self.search_var.get().strip()}\""
+            self.lbl_result_count.config(text=status_text)
+
+        if not entries:
+            empty_card = tk.Frame(self.scrollable_cards, bg=COLOR_CARD, padx=14, pady=18)
+            empty_card.pack(fill="x", pady=8)
+            tk.Label(
+                empty_card,
+                text="🔎 Materi tidak ditemukan",
+                font=FONT_BODY_BOLD,
+                fg=COLOR_TEXT_PRIMARY,
+                bg=COLOR_CARD
+            ).pack(pady=(0, 4))
+            tk.Label(
+                empty_card,
+                text="Coba kata kunci lain (misal: OTP, QRIS, APK, Wi-Fi) atau pilih kategori 'Semua'.",
+                font=FONT_SMALL,
+                fg=COLOR_TEXT_SECONDARY,
+                bg=COLOR_CARD,
+                wraplength=340,
+                justify="center"
+            ).pack()
+            return
 
         for entry in entries:
             card = tk.Frame(self.scrollable_cards, bg=COLOR_CARD, padx=12, pady=10)
